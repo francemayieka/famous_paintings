@@ -1,0 +1,407 @@
+-- Section 1. Core CREATE SCHEMA & CREATE TABLE
+-- 1: Create a schema named artdb. 
+CREATE SCHEMA IF NOT EXISTS artdb;
+
+-- 2: Create a table artdb.artists with the same structure as artist.csv.
+CREATE TABLE artdb.artists (
+    artist_id    INT PRIMARY KEY,
+    full_name    VARCHAR(255),
+    first_name   VARCHAR(100),
+    middle_names VARCHAR(150),
+    last_name    VARCHAR(100),
+    nationality  VARCHAR(100),
+    style        VARCHAR(100),
+    birth        INT,
+    death        INT
+);
+
+-- 3: Create a table artdb.works with the same structure as work.csv.
+CREATE TABLE artdb.works (
+    work_id    INT PRIMARY KEY,
+    name       VARCHAR(255),
+    artist_id  INT REFERENCES artdb.artists(artist_id),
+    style      VARCHAR(100),
+    museum_id  INT
+);
+
+-- 4: Create a table artdb.museums with the same structure as museum.csv.
+CREATE TABLE artdb.museums (
+    museum_id INT PRIMARY KEY,
+    name VARCHAR(255) NOT NULL,
+    address VARCHAR(255),
+    city VARCHAR(100),
+    state VARCHAR(100),
+    postal VARCHAR(20),
+    country VARCHAR(100),
+    phone VARCHAR(50),
+    url VARCHAR(255)
+);
+
+-- 5: Create a schema sales_data for artwork pricing and move product_size into it.
+CREATE SCHEMA IF NOT EXISTS sales_data;
+
+CREATE TABLE sales_data.product_size (
+    size_id SERIAL PRIMARY KEY,
+    work_id INT NOT NULL REFERENCES artdb.works(work_id),
+    sale_price NUMERIC(12,2) NOT NULL,
+    regular_price NUMERIC(12,2) NOT NULL
+);
+
+-- 6: Create a schema archive_data and copy all artist data born before 1600 into it.
+CREATE SCHEMA IF NOT EXISTS archive_data;
+
+CREATE TABLE archive_data.artists AS
+SELECT * FROM artdb.artists
+WHERE 1=0;  -- empty table with same structure
+
+INSERT INTO archive_data.artists
+SELECT *
+FROM artdb.artists
+WHERE birth < 1600;
+
+-- 7: Create a schema analytics and add a table top_artists with artist_id, full_name, total_works.
+CREATE SCHEMA IF NOT EXISTS analytics;
+
+CREATE TABLE analytics.top_artists (
+    artist_id   INT PRIMARY KEY,
+    full_name   VARCHAR(255),
+    total_works INT
+);
+
+INSERT INTO analytics.top_artists (artist_id, full_name, total_works)
+SELECT a.artist_id,
+       a.full_name,
+       COUNT(w.work_id) AS total_works
+FROM artdb.artists a
+LEFT JOIN artdb.works w ON a.artist_id = w.artist_id
+GROUP BY a.artist_id, a.full_name
+ORDER BY COUNT(w.work_id) DESC
+LIMIT 10;
+
+-- Create the relation museum_hours
+CREATE TABLE IF NOT EXISTS artdb.museum_hours (
+    museum_id INT,
+    day VARCHAR(20),
+    open TIME,
+    close TIME,
+    PRIMARY KEY (museum_id, day),
+    FOREIGN KEY (museum_id) REFERENCES artdb.museums(museum_id)
+);
+
+-- Create relation canvas_size
+CREATE TABLE artdb.canvas_size (
+    size_id INT PRIMARY KEY,
+    width INT NOT NULL,
+    height INT NOT NULL,
+    label VARCHAR(100) NOT NULL
+);
+
+-- Create the relation subject
+CREATE TABLE artdb.subject (
+    work_id INT NOT NULL,
+    subject VARCHAR(100) NOT NULL,
+    FOREIGN KEY (work_id) REFERENCES artdb.works(work_id)
+);
+
+-- 1. Create the relation image_link
+CREATE TABLE artdb.image_link (
+    work_id INT NOT NULL,
+    url VARCHAR(255) NOT NULL,
+    thumbnail_small_url VARCHAR(255),
+    thumbnail_large_url VARCHAR(255),
+    FOREIGN KEY (work_id) REFERENCES artdb.works(work_id)
+);
+
+-- Section 2. Altering Tables
+-- 8. Add a column era to artists
+ALTER TABLE artdb.artists
+ADD COLUMN era VARCHAR(50);
+
+-- 9. Drop middle_names column from artists
+ALTER TABLE artdb.artists
+DROP COLUMN middle_names;
+
+-- 10. Rename column style in works to art_style
+ALTER TABLE artdb.works
+RENAME COLUMN style TO art_style;
+
+-- 11. Add established_year column to museums
+ALTER TABLE artdb.museums
+ADD COLUMN established_year INT;
+
+-- 12. Modify sale_price in product_size to NUMERIC(12,2)
+ALTER TABLE sales_data.product_size
+ALTER COLUMN sale_price TYPE NUMERIC(12,2);
+
+-- 13. Drop phone column from museums
+ALTER TABLE artdb.museums
+DROP COLUMN phone;
+
+-- 14. Add is_open_weekends column to museum_hours
+ALTER TABLE artdb.museum_hours
+ADD COLUMN is_open_weekends BOOLEAN;
+
+-- Section 3. SELECT Basics
+-- 15. Select all columns from the artist table.
+SELECT * FROM artdb.artists;
+
+-- 16. Retrieve the first 10 rows of work
+SELECT * FROM artdb.works LIMIT 10;
+
+-- 17. Show only full_name and nationality from artist.
+SELECT full_name, nationality FROM artdb.artists;
+
+-- 18. Select the name and city of all museums.
+SELECT name, city FROM artdb.museums;
+
+-- 19. List all artworks (name) created by artist ID = 615.
+SELECT name FROM artdb.works WHERE artist_id = 615;
+
+-- 20. Show all artists with nationality French.
+SELECT * FROM artdb.artists WHERE nationality = 'French';
+
+-- Section 4. WHERE Clause
+-- 21. Find all artists born after 1800
+SELECT * FROM artdb.artists WHERE birth > 1800;
+
+-- 22. List all Impressionist works
+SELECT * FROM artdb.works WHERE art_style = 'Impressionist';
+
+-- 23. Find museums located in the USA
+SELECT * FROM artdb.museums WHERE country = 'USA';
+
+-- 24. Show works created between 1700 and 1800
+SELECT * FROM artdb.works WHERE created_year BETWEEN 1700 AND 1800;
+
+-- *25. Find all artists where last_name = 'Renoir'
+SELECT * FROM artdb.artists WHERE last_name = 'Renoir';
+
+-- *26. Show all works not linked to any museum
+SELECT * FROM artdb.works WHERE museum_id IS NULL;
+
+-- *27. List artworks priced above 10,000 in product_size
+SELECT w.work_id, w.name, ps.sale_price
+FROM sales_data.product_size ps
+JOIN artdb.works w ON ps.work_id = w.work_id
+WHERE ps.sale_price > 10000;
+
+-- Section 5. ORDER BY
+-- 28. List all artists ordered by birth year (earliest first)
+SELECT * FROM artdb.artists ORDER BY birth ASC;
+
+-- 29. Retrieve the top 5 most expensive artworks from product_size
+SELECT w.work_id, w.name, ps.sale_price 
+FROM sales_data.product_size ps
+JOIN artdb.works w ON ps.work_id = w.work_id
+ORDER BY ps.sale_price DESC
+LIMIT 5;
+
+-- 30. Order museums alphabetically by city
+SELECT * FROM artdb.museums ORDER BY city ASC;
+
+-- 31. Order all works by their style in descending order
+SELECT * FROM artdb.works ORDER BY art_style DESC;
+
+-- 32. Find the youngest 10 artists by sorting on birth DESC
+SELECT * FROM artdb.artists ORDER BY birth DESC LIMIT 10;
+
+-- Section 6. Aggregations + GROUP BY
+-- 33. Count how many artists exist per nationality
+SELECT nationality, COUNT(*) AS artist_count
+FROM artdb.artists
+GROUP BY nationality;
+
+-- 34. Find the average sale price of artworks per style
+SELECT w.art_style, AVG(ps.sale_price) AS avg_price
+FROM sales_data.product_size ps
+JOIN artdb.works w ON ps.work_id = w.work_id
+GROUP BY w.art_style;
+
+-- 35. Count the number of works per museum
+SELECT m.museum_id, m.name, COUNT(w.work_id) AS work_count
+FROM artdb.museums m
+LEFT JOIN artdb.works w ON m.museum_id = w.museum_id
+GROUP BY m.museum_id, m.name;
+
+-- 36. Find the number of works created per century (birth grouped by 100 years)
+SELECT (birth/100)*100 AS century, COUNT(*) AS artist_count
+FROM artdb.artists
+WHERE birth IS NOT NULL
+GROUP BY (birth/100)*100
+ORDER BY century;
+
+-- *37. Show the maximum canvas width for each size_id
+SELECT size_id, MAX(width) AS max_width
+FROM sales_data.product_size
+GROUP BY size_id;
+
+-- 38. Count how many artworks have Portraits as their subject
+SELECT COUNT(*) AS portrait_count
+FROM artdb.works
+WHERE name ILIKE '%Portrait%';
+
+-- 39. Find how many works belong to each style
+SELECT art_style, COUNT(*) AS work_count
+FROM artdb.works
+GROUP BY art_style
+ORDER BY work_count DESC;
+
+-- Section 7. HAVING Clause
+-- *40. Show nationalities with more than 50 artists
+SELECT nationality, COUNT(*) AS artist_count
+FROM artdb.artists
+GROUP BY nationality
+HAVING COUNT(*) > 50;
+
+-- *41. Show museums that house more than 200 works
+SELECT m.museum_id, m.name, COUNT(w.work_id) AS work_count
+FROM artdb.museums m
+JOIN artdb.works w ON m.museum_id = w.museum_id
+GROUP BY m.museum_id, m.name
+HAVING COUNT(w.work_id) > 200;
+
+-- *42. List art styles that have an average price greater than 50,000
+SELECT w.art_style, AVG(ps.sale_price) AS avg_price
+FROM sales_data.product_size ps
+JOIN artdb.works w ON ps.work_id = w.work_id
+GROUP BY w.art_style
+HAVING AVG(ps.sale_price) > 50000;
+
+-- *43. Find all subject types that appear in more than 1,000 works
+SELECT subject, COUNT(*) AS work_count
+FROM artdb.subject
+GROUP BY subject
+HAVING COUNT(*) > 1000;
+
+-- *44. Show nationalities that have more than 5 Impressionist artists
+SELECT nationality, COUNT(*) AS impressionist_count
+FROM artdb.artists
+WHERE style = 'Impressionist'
+GROUP BY nationality
+HAVING COUNT(*) > 5;
+
+-- *45. Find cities that host more than 2 museums
+SELECT city, COUNT(*) AS museum_count
+FROM artdb.museums
+GROUP BY city
+HAVING COUNT(*) > 2;
+
+-- Section 8. JOINs
+-- 46. Show each artwork with its artist’s full name
+SELECT w.work_id, w.name AS artwork_name, a.full_name AS artist_name
+FROM artdb.works w
+JOIN artdb.artists a ON w.artist_id = a.artist_id;
+
+-- 47. Show each work with its museum name
+SELECT w.work_id, w.name AS artwork_name, m.name AS museum_name
+FROM artdb.works w
+JOIN artdb.museums m ON w.museum_id = m.museum_id;
+
+-- 48. Get artworks, their artist’s nationality, and museum city
+SELECT w.work_id, w.name AS artwork_name, a.nationality, m.city
+FROM artdb.works w
+JOIN artdb.artists a ON w.artist_id = a.artist_id
+JOIN artdb.museums m ON w.museum_id = m.museum_id;
+
+-- *49. Show all works with size details
+SELECT 
+    w.work_id,
+    w.name AS work_name,
+    w.art_style,
+    ps.sale_price,
+    cs.size_id,
+    cs.label AS canvas_label,
+    cs.width,
+    cs.height
+FROM artdb.works w
+JOIN sales_data.product_size ps ON w.work_id = ps.work_id
+JOIN artdb.canvas_size cs ON ps.size_id = cs.size_id;
+
+-- 50. List all museums and their open/close times
+SELECT m.name AS museum_name, mh.day, mh.open, mh.close
+FROM artdb.museums m
+JOIN artdb.museum_hours mh ON m.museum_id = mh.museum_id;
+
+-- *51. Find artworks that do not have image links
+SELECT 
+    w.work_id,
+    w.name AS work_name,
+    w.art_style,
+    w.artist_id,
+    w.museum_id
+FROM artdb.works w
+LEFT JOIN artdb.image_link il ON w.work_id = il.work_id
+WHERE il.work_id IS NULL;
+
+
+-- 52. Show all artists and the number of works they created
+SELECT a.artist_id, a.full_name, COUNT(w.work_id) AS total_works
+FROM artdb.artists a
+LEFT JOIN artdb.works w ON a.artist_id = w.artist_id
+GROUP BY a.artist_id, a.full_name;
+
+-- Section 9. Subqueries
+-- 53. Find all artists who created more works than the average artist
+SELECT a.artist_id, a.full_name
+FROM artdb.artists a
+WHERE (SELECT COUNT(*) FROM artdb.works w WHERE w.artist_id = a.artist_id) >
+      (SELECT AVG(work_count) 
+       FROM (SELECT COUNT(*) AS work_count 
+             FROM artdb.works 
+             GROUP BY artist_id) sub);
+
+-- 54. Get the most expensive artwork in the database
+SELECT w.work_id, w.name, ps.sale_price
+FROM artdb.works w
+JOIN sales_data.product_size ps ON w.work_id = ps.work_id
+WHERE ps.sale_price = (SELECT MAX(sale_price) FROM sales_data.product_size);
+
+-- 55. Show all artists whose birth year is earlier than the average birth year
+SELECT artist_id, full_name, birth
+FROM artdb.artists
+WHERE birth < (SELECT AVG(birth) FROM artdb.artists WHERE birth IS NOT NULL);
+
+-- 56. Find all museums that have at least one Impressionist work
+SELECT DISTINCT m.museum_id, m.name
+FROM artdb.museums m
+WHERE EXISTS (SELECT 1 
+              FROM artdb.works w
+              WHERE w.museum_id = m.museum_id
+              AND w.art_style = 'Impressionist');
+
+-- 57. List artworks whose sale price is above the average sale price
+SELECT w.work_id, w.name, ps.sale_price
+FROM artdb.works w
+JOIN sales_data.product_size ps ON w.work_id = ps.work_id
+WHERE ps.sale_price > (SELECT AVG(sale_price) FROM sales_data.product_size);
+
+-- *58. Find artists who have no recorded death year
+SELECT artist_id, full_name
+FROM artdb.artists
+WHERE death IS NULL;
+
+-- 59. Get the museum that holds the maximum number of works
+SELECT m.museum_id, m.name, COUNT(w.work_id) AS total_works
+FROM artdb.museums m
+JOIN artdb.works w ON m.museum_id = w.museum_id
+GROUP BY m.museum_id, m.name
+HAVING COUNT(w.work_id) = (
+    SELECT MAX(work_count) 
+    FROM (SELECT COUNT(*) AS work_count 
+          FROM artdb.works 
+          GROUP BY museum_id) sub
+);
+
+-- *60. Find all artworks that share the same style as "Still Life with Flowers and a Watch"
+SELECT w.work_id, w.name, w.art_style
+FROM artdb.works w
+WHERE w.art_style = (
+    SELECT art_style 
+    FROM artdb.works 
+    WHERE name = 'Still Life with Flowers and a Watch'
+    LIMIT 1
+);
+
+
+
+
